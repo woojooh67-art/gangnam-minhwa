@@ -297,6 +297,7 @@
         <div class="board" id="feeBoard"></div>
         <div class="filters" id="feeScopeFilters"></div>
         <div class="filters" id="feeFilters"></div>
+        <div class="filters" id="feeRemainF" style="flex-wrap:wrap;overflow:visible;white-space:normal;gap:6px;align-items:center"></div>
         <input class="search" id="feeSearch" placeholder="이름 검색" autocomplete="off">
         <div class="rowlist" id="feeList"></div>
       </div>
@@ -363,7 +364,7 @@ const KEY='ggmh_v22';
 const STATUSES=['present','absent']; /* 보강 없음: 다른 날 온 것도 출석 ('makeup' 기록은 '다른 날 수업'으로 남아 출석과 똑같이 계산) */
 const LABEL={present:'출석',late:'지각',absent:'결석',makeup:'다른 날 출석',dropin:'하루권 출석',none:'재결제 필요'};
 const CLS={present:'st-present',late:'st-late',absent:'st-absent',makeup:'st-makeup',dropin:'st-dropin',none:'st-none'};
-let mem=null,data=null,tab='check',activeSess={},feeFilter='active',feeQuery='',feeScope='all',rosterScope='all',rosterStatus='active',rosterQuery='',repMonth=null,repScope='month',checkCalYM={},checkMode='all',dropinOpen=false,stuMode='fee',logOlderOpen=false,logAdminOpen=false,upcomingMoreOpen=false;
+let mem=null,data=null,tab='check',activeSess={},feeFilter='active',feeRemain='',feeQuery='',feeScope='all',rosterScope='all',rosterStatus='active',rosterQuery='',repMonth=null,repScope='month',checkCalYM={},checkMode='all',dropinOpen=false,stuMode='fee',logOlderOpen=false,logAdminOpen=false,upcomingMoreOpen=false;
 let _lastPillClickTs=0;
 function pillClickGuard(){ // 연속 두 번 눌리는 실수 방지(0.5초 내 재클릭 무시)
   const now=Date.now();if(now-_lastPillClickTs<500)return false;_lastPillClickTs=now;return true;
@@ -2481,7 +2482,17 @@ function renderFee(){const c=curClass(),board=document.getElementById('feeBoard'
     if(feeFilter==='makeup')return st.status!=='ended'&&makeupLeft(st)>0;
     if(feeFilter==='nologin')return st.status!=='ended'&&!stuLoginTs(st);
     if(feeFilter==='paidmonth')return (st.payments||[]).some(p=>(p.date||'').slice(0,7)===mk);
-    return statusOf(st)===feeFilter;}).sort((a,b)=>{
+    return statusOf(st)===feeFilter;});
+  /* 남은 회차별로 골라 보기 (원장님 요청 2026-12-03) — 화면 표시만, 위 결제상태 버튼·이름 검색과 함께 적용 */
+  const rmKey=st=>{const r=liveRemain(st);return r<=0?'0':r>=5?'5':String(r);};
+  const rf=document.getElementById('feeRemainF');
+  if(rf){const ro=[['','전체'],['0','0회 이하'],['1','1회'],['2','2회'],['3','3회'],['4','4회'],['5','5회 이상']];
+    rf.innerHTML='<span style="font-size:12px;color:var(--ink-soft);font-weight:700;margin-right:2px">남은 회차</span>'+ro.map(o=>{const n=o[0]?show.filter(st=>rmKey(st)===o[0]).length:show.length;
+      return `<button class="fchip ${feeRemain===o[0]?'on':''}" data-rm="${o[0]}" style="flex:0 0 auto;margin:0${n||feeRemain===o[0]?'':';opacity:.45'}">${o[1]} <b>${n}</b></button>`;}).join('');
+    rf.querySelectorAll('.fchip').forEach(b=>b.onclick=()=>{feeRemain=b.dataset.rm;renderFee();});}
+  if(feeRemain)show=show.filter(st=>rmKey(st)===feeRemain);
+  show.sort((a,b)=>{
+      if(feeRemain==='0'||feeRemain==='5'){const d=liveRemain(a)-liveRemain(b);if(d)return d;}
       if(feeFilter==='paused'){
         const da=a.pausedSince?new Date(a.pausedSince).getTime():0,db=b.pausedSince?new Date(b.pausedSince).getTime():0;
         if(da!==db)return da-db; // 오래된 휴강(장기)부터
