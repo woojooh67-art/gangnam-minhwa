@@ -2483,16 +2483,16 @@ function renderFee(){const c=curClass(),board=document.getElementById('feeBoard'
     if(feeFilter==='nologin')return st.status!=='ended'&&!stuLoginTs(st);
     if(feeFilter==='paidmonth')return (st.payments||[]).some(p=>(p.date||'').slice(0,7)===mk);
     return statusOf(st)===feeFilter;});
-  /* 남은 회차별로 골라 보기 (원장님 요청 2026-12-03) — 화면 표시만, 위 결제상태 버튼·이름 검색과 함께 적용 */
+  /* 남은 회차별로 골라 보기 (원장님 요청 2026-12-03, 0회 이하·1회는 위 '재결제'·'곧 소진'과 겹쳐서 뺌) — 화면 표시만, 위 결제상태 버튼·이름 검색과 함께 적용 */
   const rmKey=st=>{const r=liveRemain(st);return r<=0?'0':r>=5?'5':String(r);};
   const rf=document.getElementById('feeRemainF');
-  if(rf){const ro=[['','전체'],['0','0회 이하'],['1','1회'],['2','2회'],['3','3회'],['4','4회'],['5','5회 이상']];
+  if(rf){const ro=[['','전체'],['2','2회'],['3','3회'],['4','4회'],['5','5회 이상']];
     rf.innerHTML='<span style="font-size:12px;color:var(--ink-soft);font-weight:700;margin-right:2px">남은 회차</span>'+ro.map(o=>{const n=o[0]?show.filter(st=>rmKey(st)===o[0]).length:show.length;
       return `<button class="fchip ${feeRemain===o[0]?'on':''}" data-rm="${o[0]}" style="flex:0 0 auto;margin:0${n||feeRemain===o[0]?'':';opacity:.45'}">${o[1]} <b>${n}</b></button>`;}).join('');
     rf.querySelectorAll('.fchip').forEach(b=>b.onclick=()=>{feeRemain=b.dataset.rm;renderFee();});}
   if(feeRemain)show=show.filter(st=>rmKey(st)===feeRemain);
   show.sort((a,b)=>{
-      if(feeRemain==='0'||feeRemain==='5'){const d=liveRemain(a)-liveRemain(b);if(d)return d;}
+      if(feeRemain==='5'){const d=liveRemain(a)-liveRemain(b);if(d)return d;}
       if(feeFilter==='paused'){
         const da=a.pausedSince?new Date(a.pausedSince).getTime():0,db=b.pausedSince?new Date(b.pausedSince).getTime():0;
         if(da!==db)return da-db; // 오래된 휴강(장기)부터
