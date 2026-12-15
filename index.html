@@ -322,6 +322,8 @@
       <div id="yearBody"></div>
       <div class="sechead">전체 수입 추이</div>
       <div id="revenueChart"></div>
+      <div class="sechead">수강생 수 추이 <small style="font-weight:400;color:var(--ink-soft)">(그 달 실제로 수업에 온 회원)</small></div>
+      <div id="studentChart"></div>
     </section>
 
     <section id="view-settings" class="hidden">
@@ -2617,6 +2619,41 @@ function renderRevenueChart(){
     <div class="note" style="text-align:center;margin-top:2px">최근 ${ms.length}개월 · 월평균 ${won(avg)}${ms.length>6?' · 옆으로 밀어서 더 보기 →':''}</div>
   </div>`;
 }
+/* 👥 수강생 수 추이: 그 달 한 번이라도 수업에 온 회원 수 (휴강으로 안 온 회원은 빠짐) — 원장님 요청 2026-12-16 */
+function monthlyAttendSets(){
+  const t=todayISO(),out={};const add=(iso,id)=>{const k=iso.slice(0,7);(out[k]=out[k]||new Set()).add(id);};
+  data.students.forEach(st=>{
+    const seen=new Set();
+    marksOf(st).forEach(m=>{if(!m.iso||m.iso>t)return;if(!(isAttendMark(m.mark)||m.mark==='dropin'))return;seen.add(m.iso);add(m.iso,st.id);});
+    Object.keys(st.archiveMarks||{}).forEach(iso=>{const v=st.archiveMarks[iso];if(iso>t||seen.has(iso)||!['present','late','makeup','dropin'].includes(v))return;add(iso,st.id);});
+  });
+  return out;
+}
+function renderStudentChart(){
+  const box=document.getElementById('studentChart');if(!box)return;
+  let sets={};try{sets=monthlyAttendSets();}catch(e){console.error('studentChart',e);}
+  const cur=curMonthKey();
+  const keys=Object.keys(sets).filter(k=>k<=cur).sort();
+  if(!keys.length){box.innerHTML='<div class="note" style="text-align:center;padding:14px">아직 출석 기록이 없어요.</div>';return;}
+  const ms=[];{let y=+keys[0].slice(0,4),m=+keys[0].slice(5,7);while(true){const k=y+'-'+pad(m);ms.push(k);if(k>=cur)break;m++;if(m>12){m=1;y++;}}}
+  const show=ms.slice(-12);
+  if(show.length<2){box.innerHTML='<div class="note" style="text-align:center;padding:14px">아직 그래프를 그릴 만큼 자료가 쌓이지 않았어요.</div>';return;}
+  const vals=show.map(k=>sets[k]?sets[k].size:0);
+  const max=Math.max(1,...vals);
+  const H=160,padB=28,padT=22,barW=18,gap=10,W=Math.max(300,show.length*(barW+gap));
+  const bars=show.map((mk,i)=>{
+    const x=i*(barW+gap)+gap/2,h=Math.round((vals[i]/max)*(H-padB-padT)),y=H-padB-h,mo=+mk.split('-')[1],isCur=mk===cur;
+    return `<g><rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="4" fill="${isCur?'var(--blue)':'var(--blue-tint, #dbe6f3)'}"></rect>
+      <text x="${x+barW/2}" y="${y-6}" text-anchor="middle" font-size="9" fill="var(--ink-soft)">${vals[i]}명</text>
+      <text x="${x+barW/2}" y="${H-8}" text-anchor="middle" font-size="9" fill="${isCur?'var(--blue)':'var(--ink-soft)'}" font-weight="${isCur?'700':'400'}">${mo}월</text></g>`;}).join('');
+  const done=show.filter(k=>k!==cur),dv=done.map(k=>sets[k]?sets[k].size:0);
+  const avg=dv.length?Math.round(dv.reduce((a,b)=>a+b,0)/dv.length*10)/10:0;
+  box.innerHTML=`<div style="background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 8px;box-shadow:var(--shadow)">
+    <div style="overflow-x:auto"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="display:block" xmlns="http://www.w3.org/2000/svg">${bars}</svg></div>
+    <div class="note" style="text-align:center;margin-top:2px">최근 ${show.length}개월${dv.length?' · 지난달까지 월평균 '+avg+'명':''} · 이번 달(${+cur.slice(5)}월)은 진행 중이라 아직 늘어날 수 있어요${show.length>6?' · 옆으로 밀어서 더 보기 →':''}</div>
+    <div class="note" style="text-align:center">휴강·종료로 그 달 한 번도 안 온 회원은 빠져요 · 하루권·보강 출석도 포함</div>
+  </div>`;
+}
 /* ---------- 지출 장부 (연구소 운영비) ---------- */
 /* 고정 지출: 매달 나가는 항목. variable=true 는 매달 금액이 바뀌는 요금(고지서 보고 입력). */
 function defaultFixedExpenses(){return [];}
@@ -3162,6 +3199,7 @@ function longPrepaidList(){
 function renderReport(){try{renderActivityLog();}catch(e){console.error('activityLog',e);}
   const c=curClass();
   renderRevenueChart();
+  try{renderStudentChart();}catch(e){console.error('studentChart',e);}
   const pausedCnt=data.students.filter(s=>s.status==='paused').length;
   const totalStud=enrolled().length-pausedCnt, endedCnt=data.students.length-enrolled().length;
   let outCnt=0,mkCnt=0,rev=0;const mk=curMonthKey();
