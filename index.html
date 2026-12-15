@@ -2706,6 +2706,8 @@ function fixedAppliesTo(fx,mk){
   if(!st){const first=(data.expenses||[]).filter(e=>e.fixedId===fx.id&&e.date).map(e=>e.date.slice(0,7)).sort()[0];st=first||null;}
   if(st&&mk<st)return false;
   return true;}
+/* 부동산 임대료는 가장 중요해서 고정 지출 맨 위에 고정 (원장님 요청 2026-12-16) */
+function isRentFx(f){return /임대|월세|임차/.test((f&&f.name)||'')?1:0;}
 function renderExpenseBlock(mk,tIn){
   const fixed=(data.fixedExpenses||[]).filter(f=>f.active!==false&&(fixedAppliesTo(f,mk)||(data.expenses||[]).some(e=>e.fixedId===f.id&&(e.date||'').slice(0,7)===mk)));
   const recs=expOfMonth(mk);
@@ -2718,7 +2720,7 @@ function renderExpenseBlock(mk,tIn){
   /* 고정 지출을 날짜 순서로: 기록한 건 실제 출금일, 아직 안 한 건 매달 정해진 날 기준 (원장님 요청 2026-12-16) */
   const fxKey=fx=>{const rs=recs.filter(e=>e.fixedId===fx.id&&e.date).map(e=>e.date).sort();if(rs.length)return rs[0];
     return fx.day?mk+'-'+pad(Math.min(31,fx.day)):mk+'-99';};
-  const fixedSorted=fixed.map((fx,i)=>({fx,i,k:fxKey(fx)})).sort((a,b)=>a.k<b.k?-1:a.k>b.k?1:a.i-b.i).map(x=>x.fx);
+  const fixedSorted=fixed.map((fx,i)=>({fx,i,k:fxKey(fx)})).sort((a,b)=>(isRentFx(b.fx)-isRentFx(a.fx))||(a.k<b.k?-1:a.k>b.k?1:a.i-b.i)).map(x=>x.fx);
   h+=fixedSorted.map(fx=>{
     const rs=recs.filter(e=>e.fixedId===fx.id).sort((a,b)=>a.date<b.date?-1:1);
     if(rs.length)return rs.map(r=>`<div class="prow" data-exp="${r.id}" style="cursor:pointer"><div class="l">${esc(fx.name)}<small>${r.date}${r.memo?' · '+esc(r.memo):''}</small></div>
@@ -2801,7 +2803,7 @@ function expenseSheet(it,fx,mk){
     data.expenses=data.expenses.filter(z=>z.id!==it.id);save();closeOverlay();renderReport();toast('삭제되었습니다.');});
 }
 function fixedExpenseManager(){
-  const list=(data.fixedExpenses||[]).map(f=>Object.assign({},f)).map((f,i)=>({f,i})).sort((a,b)=>(a.f.day||99)-(b.f.day||99)||a.i-b.i).map(x=>x.f); /* 매달 나가는 날 순서로 보기 */
+  const list=(data.fixedExpenses||[]).map(f=>Object.assign({},f)).map((f,i)=>({f,i})).sort((a,b)=>(isRentFx(b.f)-isRentFx(a.f))||(a.f.day||99)-(b.f.day||99)||a.i-b.i).map(x=>x.f); /* 임대료 맨 위, 나머지는 매달 나가는 날 순서 */
   const draw=()=>{
     oroot().innerHTML=`<div class="overlay"><div class="sheet"><button class="quickx" onclick="closeOverlay()">✕</button>
       <h3>고정 지출 항목</h3>
