@@ -2717,6 +2717,7 @@ function renderExpenseBlock(mk,tIn){
     <div class="barbtns" style="margin:0 0 8px"><button id="bankImport">📥 통장 내역 불러오기 (CSV · 입금·출금)</button></div>`;
   /* 고정 지출 */
   const pending=[];
+  /* 가스요금은 매달 10일 한 번만 나가서 '한 건 더' 버튼을 숨김 (전기요금은 말일이라 한 달에 두 번 나갈 때가 있어 유지) — 원장님 요청 2026-12-16 */
   /* 고정 지출을 날짜 순서로: 기록한 건 실제 출금일, 아직 안 한 건 매달 정해진 날 기준 (원장님 요청 2026-12-16) */
   const fxKey=fx=>{const rs=recs.filter(e=>e.fixedId===fx.id&&e.date).map(e=>e.date).sort();if(rs.length)return rs[0];
     return fx.day?mk+'-'+pad(Math.min(31,fx.day)):mk+'-99';};
@@ -2725,7 +2726,7 @@ function renderExpenseBlock(mk,tIn){
     const rs=recs.filter(e=>e.fixedId===fx.id).sort((a,b)=>a.date<b.date?-1:1);
     if(rs.length)return rs.map(r=>`<div class="prow" data-exp="${r.id}" style="cursor:pointer"><div class="l">${esc(fx.name)}<small>${r.date}${r.memo?' · '+esc(r.memo):''}</small></div>
       <div class="r" style="color:var(--verm)">${won(r.amount)}<small>수정/삭제</small></div></div>`).join('')
-      +(fx.variable?`<div class="note" style="text-align:right;margin:-3px 4px 8px"><span data-fx="${fx.id}" style="color:var(--jade);cursor:pointer">＋ ${esc(fx.name)} 이번 달 한 건 더</span></div>`:'');
+      +(fx.variable&&!/가스/.test(fx.name||'')?`<div class="note" style="text-align:right;margin:-3px 4px 8px"><span data-fx="${fx.id}" style="color:var(--jade);cursor:pointer">＋ ${esc(fx.name)} 이번 달 한 건 더</span></div>`:'');
     const guess=lastAmountOf(fx,mk);
     if(!fx.variable&&guess>0)pending.push(fx);
     return `<div class="prow" data-fx="${fx.id}" style="cursor:pointer;opacity:.6;border-style:dashed"><div class="l">${esc(fx.name)}<small>${fx.day?(fx.day>=31?'매달 말일':'매달 '+fx.day+'일'):'날짜 미정'} · 아직 기록 안 함</small></div>
