@@ -2708,6 +2708,8 @@ function fixedAppliesTo(fx,mk){
   return true;}
 /* 부동산 임대료는 가장 중요해서 고정 지출 맨 위에 고정 (원장님 요청 2026-12-16) */
 function isRentFx(f){return /임대|월세|임차/.test((f&&f.name)||'')?1:0;}
+/* 지출 목록 순서: 임대료 맨 위, 테슬라 리스·그록 구독 맨 아래, 그 사이는 날짜 순 (원장님 요청 2026-12-16) */
+function expRank(name){name=name||'';if(/임대|월세|임차/.test(name))return 0;if(/테슬라|차량\s*리스|그록|grok/i.test(name))return 2;return 1;}
 function renderExpenseBlock(mk,tIn){
   const fixed=(data.fixedExpenses||[]).filter(f=>f.active!==false&&(fixedAppliesTo(f,mk)||(data.expenses||[]).some(e=>e.fixedId===f.id&&(e.date||'').slice(0,7)===mk)));
   const recs=expOfMonth(mk);
@@ -2721,22 +2723,27 @@ function renderExpenseBlock(mk,tIn){
   /* 고정 지출을 날짜 순서로: 기록한 건 실제 출금일, 아직 안 한 건 매달 정해진 날 기준 (원장님 요청 2026-12-16) */
   const fxKey=fx=>{const rs=recs.filter(e=>e.fixedId===fx.id&&e.date).map(e=>e.date).sort();if(rs.length)return rs[0];
     return fx.day?mk+'-'+pad(Math.min(31,fx.day)):mk+'-99';};
-  const fixedSorted=fixed.map((fx,i)=>({fx,i,k:fxKey(fx)})).sort((a,b)=>(isRentFx(b.fx)-isRentFx(a.fx))||(a.k<b.k?-1:a.k>b.k?1:a.i-b.i)).map(x=>x.fx);
-  h+=fixedSorted.map(fx=>{
+  const items=[];
+  fixed.forEach((fx,i)=>{
     const rs=recs.filter(e=>e.fixedId===fx.id).sort((a,b)=>a.date<b.date?-1:1);
-    if(rs.length)return rs.map(r=>`<div class="prow" data-exp="${r.id}" style="cursor:pointer"><div class="l">${esc(fx.name)}<small>${r.date}${r.memo?' · '+esc(r.memo):''}</small></div>
+    let html;
+    if(rs.length)html=rs.map(r=>`<div class="prow" data-exp="${r.id}" style="cursor:pointer"><div class="l">${esc(fx.name)}<small>${r.date}${r.memo?' · '+esc(r.memo):''}</small></div>
       <div class="r" style="color:var(--verm)">${won(r.amount)}<small>수정/삭제</small></div></div>`).join('')
       +(fx.variable&&!/가스/.test(fx.name||'')?`<div class="note" style="text-align:right;margin:-3px 4px 8px"><span data-fx="${fx.id}" style="color:var(--jade);cursor:pointer">＋ ${esc(fx.name)} 이번 달 한 건 더</span></div>`:'');
-    const guess=lastAmountOf(fx,mk);
-    if(!fx.variable&&guess>0)pending.push(fx);
-    return `<div class="prow" data-fx="${fx.id}" style="cursor:pointer;opacity:.6;border-style:dashed"><div class="l">${esc(fx.name)}<small>${fx.day?(fx.day>=31?'매달 말일':'매달 '+fx.day+'일'):'날짜 미정'} · 아직 기록 안 함</small></div>
-      <div class="r">${fx.variable?'금액 입력':won(guess)}<small>${fx.variable?(guess?'지난번 '+won(guess):'고지서 보고 입력'):'눌러서 기록'}</small></div></div>`;
-  }).join('');
-  if(pending.length)h+=`<div class="barbtns" style="margin:4px 0 8px"><button id="expFillFixed">고정 금액 ${pending.length}건 한꺼번에 기록</button></div>`;
+    else{
+      const guess=lastAmountOf(fx,mk);
+      if(!fx.variable&&guess>0)pending.push(fx);
+      html=`<div class="prow" data-fx="${fx.id}" style="cursor:pointer;opacity:.6;border-style:dashed"><div class="l">${esc(fx.name)}<small>${fx.day?(fx.day>=31?'매달 말일':'매달 '+fx.day+'일'):'날짜 미정'} · 아직 기록 안 함</small></div>
+      <div class="r">${fx.variable?'금액 입력':won(guess)}<small>${fx.variable?(guess?'지난번 '+won(guess):'고지서 보고 입력'):'눌러서 기록'}</small></div></div>`;}
+    items.push({r:expRank(fx.name),k:fxKey(fx),o:i,html});
+  });
   /* 수시 지출 */
-  const extra=recs.filter(e=>!e.fixedId||!fixed.some(f=>f.id===e.fixedId)).sort((a,b)=>a.date<b.date?-1:1);
-  if(extra.length)h+=extra.map(e=>`<div class="prow" data-exp="${e.id}" style="cursor:pointer"><div class="l">${esc(e.name||'기타 지출')}<small>${e.date} · ${CATS[catOfExpense(e)]}${e.memo?' · '+esc(e.memo):''}</small></div>
-      <div class="r" style="color:var(--verm)">${won(e.amount)}<small>수정/삭제</small></div></div>`).join('');
+  const extra=recs.filter(e=>!e.fixedId||!fixed.some(f=>f.id===e.fixedId));
+  extra.forEach((e,i)=>items.push({r:expRank(e.name),k:e.date||mk+'-99',o:1000+i,html:`<div class="prow" data-exp="${e.id}" style="cursor:pointer"><div class="l">${esc(e.name||'기타 지출')}<small>${e.date} · ${CATS[catOfExpense(e)]}${e.memo?' · '+esc(e.memo):''}</small></div>
+      <div class="r" style="color:var(--verm)">${won(e.amount)}<small>수정/삭제</small></div></div>`}));
+  items.sort((a,b)=>(a.r-b.r)||(a.k<b.k?-1:a.k>b.k?1:a.o-b.o));
+  h+=items.map(x=>x.html).join('');
+  if(pending.length)h+=`<div class="barbtns" style="margin:4px 0 8px"><button id="expFillFixed">고정 금액 ${pending.length}건 한꺼번에 기록</button></div>`;
   const tOut=recs.reduce((a,e)=>a+(e.amount||0),0);
   const unrec=fixed.filter(fx=>fixedAppliesTo(fx,mk)&&!recs.some(e=>e.fixedId===fx.id)).length;
   const net=tIn-tOut;
